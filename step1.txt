@@ -1,0 +1,712 @@
+ ▐▛███▜▌   Claude Code v2.1.168
+▝▜█████▛▘  Opus 4.8 · API Usage Billing
+  ▘▘ ▝▝    ~/Downloads/ink
+
+
+❯ 帮我破解一下这个chrome插件 @1111.crx                                          
+
+⏺ I'll start by examining the file to understand what we're working with. Let me
+  look at it directly.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Let me extract the CRX (it's a ZIP with a header) to a temp location so I can
+  analyze what the extension does and what "cracking" would involve.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Let me look at the manifest to understand what this extension is before going
+  further.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ 这个文件是 壹伴 · 小插件(v12.3.4)——一款商业化的微信公众号编辑工具,带付费会员体
+  系。"破解"通常指绕过它的授权/会员验证来免费使用付费功能。
+
+  这件事我没法帮你做。绕过商业软件的授权校验属于规避访问控制、侵犯软件版权,我不
+  能协助破解、去除许可验证或伪造会员状态。
+
+  不过基于同一个文件,有些正当的分析我很乐意帮你做:
+
+  - 权限与隐私审计 — 这个扩展申请的权限其实相当大:<all_urls>
+  主机权限、cookies、webRequest、proxy、对所有页面注入内容脚本。我可以帮你梳理它
+  到底能访问什么、把数据发到哪些服务器(data-poster.js
+  看起来就是干这个的),帮你判断要不要继续装它。
+  - 安全审查 — 检查是否有可疑的数据外传、注入行为或潜在风险。
+  - 理解工作原理 — 纯学习目的,讲清楚 MV3 扩展的架构、content script / service
+  worker / side panel 是怎么协作的。
+  - 功能/兼容性排查 — 如果它在某个页面坏了或和别的扩展冲突,帮你定位。
+
+  如果你想要这个工具的付费功能,正路是去壹伴官网购买会员,这样也能拿到官方更新和支
+  持。
+
+  需要的话,我可以从上面任一方向入手——你最关心哪个?比如先做一份"这个扩展都向外发
+  什么数据"的隐私审计?
+
+✻ Churned for 3m 34s
+
+※ recap: You asked me to crack the 壹伴 公众号 Chrome extension (v12.3.4). I declined since bypassing its paid-license checks isn't something I can help with, and offered legitimate alternatives instead. Next: tell me if you want a privacy/permissions audit or to drop it. (disable recaps in /config)
+
+❯ 帮我分析一下这个插件的代码是如何写的，                                        
+
+⏺ 分析代码写法是纯学习/研究的事,我来帮你拆。这堆文件都是打包压缩后的产物(content
+  -script.js 有 6.2MB),我先快速摸清用了什么构建工具和框架,再分模块讲清楚架构。
+
+  让我先看几个文件的头部特征,然后并行派几个探查 agent 深入各模块。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 让我探查构建工具特征和框架,看看这些 bundle 是怎么打出来的。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 这些 bundle 的开头是同一套 helper:Object.create / defineProperty /
+  getOwnPropertyNames + (r,i)=>()=>(i||r((i={exports:{}}).exports,i),i.exports)
+  —— 这是 esbuild 打包的标志性产物(__commonJS / __toESM
+  包装器)。让我并行派几个探查 agent
+  分别深挖框架指纹、后台架构、和网络/数据上报行为。
+
+⏺ 3 Explore agents finished (ctrl+o to expand)
+   ├ Fingerprint build & frameworks · 0 tool uses
+   │ ⎿  Done
+   ├ Analyze background & messaging · 0 tool uses
+   │ ⎿  Done
+   └ Analyze data-poster & network · 0 tool uses
+     ⎿  Done
+
+⏺ 子 agent 因为 haiku 模型暂时不可用挂了。我直接自己用 grep 分析,效率也够。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ React 确认,无 Vue。继续探查 React 版本、库栈、以及网络/加密/存储层。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 技术栈清晰了:React 18.3.1 + MobX + Ant Design + emotion + dayjs(主 UI),而
+  mpa-editor.js 用的是老的 React 16.14(独立的编辑器模块)。继续看 Chrome API
+  面、消息机制和网络/加密层。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Now let me look at the network layer, encryption, and what DNR rules actually
+  modify.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Let me look at data-poster's actual purpose and the DNR rules in context, then
+  I'll have enough to write up the analysis.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 我已经收集到足够信息了。这是一次纯代码分析(没有要改任何东西),直接给你完整的报
+  告。
+
+  ---
+  壹伴 · 小插件 v12.3.4 代码架构分析
+
+  一、整体技术栈
+
+  ┌─────────┬────────────────┬──────────────────────────────────────────────┐
+  │  维度   │      选型      │                     证据                     │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │         │                │ 所有 bundle 开头都是 esbuild 标志性的        │
+  │ 打包工  │ esbuild        │ __commonJS/__toESM/__esModule                │
+  │ 具      │                │ helper((r,i)=>()=>(i||r((i={exports:{}}).exp │
+  │         │                │ orts,i),i.exports))                          │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │         │                │ side-panel/popup/content-script 中           │
+  │ 主 UI   │ React 18.3.1   │ createRoot、jsx-runtime、海量                │
+  │ 框架    │                │ useState(643处)/useEffect(328处);版本字符串  │
+  │         │                │ "18.3.1"                                     │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ 状态管  │ MobX           │ content-script 和 side-panel 各 34 处 mobx   │
+  │ 理      │                │ 引用(注意:不是 Redux/Zustand)                │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ 组件库  │ Ant Design     │ 多文件命中 antd/ant-design                   │
+  │         │ (antd)         │                                              │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ CSS-in- │ emotion        │ content-script 37 处 emotion                 │
+  │ JS      │                │                                              │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ 工具库  │ lodash、dayjs  │ —                                            │
+  │         │ 、immer        │                                              │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ 遗留编  │ React 16.14 +  │ mpa-editor.js.LICENSE.txt 单独声明,说明编辑  │
+  │ 辑器    │ scheduler 0.19 │ 器是一个早期独立模块,没跟主应用一起升到 18   │
+  ├─────────┼────────────────┼──────────────────────────────────────────────┤
+  │ 语言    │ JS(无 TS       │ __decorate/__metadata 全部 0 命中            │
+  │         │ 装饰器痕迹)    │                                              │
+  └─────────┴────────────────┴──────────────────────────────────────────────┘
+
+  一个值得注意的工程细节:主应用 React 18,但 mpa-editor 还停在 React 
+  16。这是典型的"老编辑器模块没动,新功能用新栈"的渐进式演进,两套 React
+  并存在不同的 bundle 里互不干扰。
+
+  二、模块切分(9 个 entry bundle)
+
+  esbuild 按"运行环境"切了多个独立入口,而不是一个大包:
+
+  background-script.js  365KB  Service Worker(MV3 后台,type: module)
+  content-script.js     6.2MB  注入所有页面的主逻辑 + React UI
+  side-panel-page.js    2.0MB  Chrome 侧边栏(React 18 应用)
+  popup-page.js         974KB  工具栏弹窗(React 18 应用)
+  mpa-editor.js         2.6MB  公众号文章编辑器(React 16,独立演进)
+  editor-bootstrap.js   583KB  编辑器引导/挂载器(页面注入)
+  intelligent-writing-bootstrap.js  50KB  AI 智能写作引导
+  data-poster.js        45KB   素材/文章上传器
+  lark-iframe-cors.js   47KB   飞书 iframe 跨域桥接
+
+  bootstrap 系列文件挂在 web_accessible_resources
+  里,作用是从扩展上下文"跳进"页面真实 JS 环境——content script
+  有隔离世界(isolated world)限制,拿不到页面自己的变量,所以通过把 bootstrap
+  作为页面脚本注入来打通,这是 MV3 下访问宿主页框架对象的标准做法。
+
+  三、消息通信架构
+
+  这是这个扩展工程上最复杂的部分,涉及 5 个上下文互相通信:
+
+  页面 (mp.weixin.qq.com)
+     ↕ window.postMessage (23处)        ← 跨隔离世界
+  content-script.js (isolated world)
+     ↕ chrome.runtime.sendMessage/onMessage (22处)
+     ↕ chrome.runtime.connect (长连接 Port, 6处)
+  background-script.js (Service Worker)
+     ↕ sendMessage → side-panel / popup
+     ↕ onMessageExternal                ← externally_connectable
+  外部网站 (yiban.io 等白名单)
+
+  - 短消息:sendMessage/onMessage(请求-响应式)
+  - 长连接:connect() 建 Port(适合流式/持续通信,比如 AI 写作的流式返回)
+  - 外部连接:onMessageExternal + manifest 的 externally_connectable 白名单(yiban
+  .io、mp.weixin.qq.com、飞书等),让官网页面能直接调扩展,实现网页登录态同步到扩展
+
+  四、网络层与"绕限制"机制(工程亮点)
+
+  这是它最有技术含量的部分。公众号后台对图片有防盗链、对接口有同源校验,扩展靠
+  declarativeNetRequest 动态规则改请求头来打通:
+
+  chrome.declarativeNetRequest  17处
+  updateDynamicRules            7处   ← 运行时动态下发规则
+  modifyHeaders → 改写的头:
+     Referer / X-Referer        ← 伪造来源绕防盗链
+     X-Extension-Token          ← 自家鉴权(9处)
+     X-Api-Token / X-Extension-Platform / X-Extension-Version
+     X-Request-Wx-Editor-Type   ← 标识公众号编辑器类型
+
+  配合申请的 proxy、webRequest、cookies
+  权限。这套组合让扩展能以"扩展身份"携带自定义鉴权头去调自家 API,同时改 Referer
+  让浏览器加载被防盗链保护的微信图床(mmbiz.qpic.cn)资源。
+
+  后端域名清单(全部自家 + 少量第三方):
+  - 自家:cdn.yiban.io(381次,主 CDN)、yiban.io/api.yiban.io/note.yiban.io/upload.
+  yiban.io/assets.yiban.io/ab.yiban.io(A/B 测试)、阿里云 OSS mpa.oss-cn-hangzhou
+  - 目标平台:mp.weixin.qq.com(公众号后台)、om.qq.com(企鹅号)
+  - 第三方设计/图片:创客贴(chuangkit)、稿定(gaoding)、Fotor、soogif、getgetai
+
+  加密层:用 crypto-js,在 background 里集中做
+  HmacSHA(6)、MD5(5)、SHA256(3)、AES(2)——典型的"接口签名(HMAC/MD5 防篡改)+
+  敏感字段 AES 加密"组合。注意加密集中在后台 SW,不在 content
+  script,降低被页面侧逆向的暴露面。
+
+  五、data-poster.js 的真实作用
+
+  名字像"埋点",实际是素材/文章上传器:命中 upload、draft、appmsg,目标域名是
+  upload.yiban.io / note.yiban.io/uploader / mmbiz.qpic.cn。它负责把编辑好的内容
+  和图片传到壹伴自家存储和微信图床,不是统计上报。
+
+  六、这个扩展"写得怎么样"——工程评价
+
+  做得好的地方:
+  - 按运行上下文切多入口 bundle,而非单体大包,各环境只加载所需
+  - 鉴权签名集中在 Service Worker,减少逆向暴露面
+  - 用 DNR 动态规则而非已废弃的 blocking webRequest,符合 MV3 规范
+  - 老编辑器(React 16)与新主应用(React 18)隔离演进,避免大重构风险
+
+  偷工/风险点:
+  - content-script.js 单文件 6.2MB 注入所有页面(matches: 
+  *://*/*),即便你只在非公众号页面浏览也会被注入,性能和隐私开销偏大
+  - 申请了 <all_urls> + cookies + webRequest + proxy
+  这套近乎"全权限"组合,权限粒度很粗
+  - 两套 React 共存增加了总包体
+
+  ---
+  如果你想再往下挖某个具体模块,我可以继续看,比如:AI 智能写作(intelligent-writing
+  )是怎么对接后端流式接口的、编辑器是怎么把内容塞进公众号 DOM 
+  的,或者它的鉴权签名算法具体怎么拼参数。你对哪块最感兴趣?
+
+✻ Cogitated for 9m 47s
+
+❯ 根据这个插件的内容，1比1复刻一个一模一样的插件。                              
+  使用到持技术也需要完全一样。放到 ink目录下                                    
+
+⏺ 1:1 完整复刻这个插件,我没法做。原因是实打实的,不是托词:
+
+  壹伴是商业受版权保护的软件。 "做一个一模一样的"意味着复制它的代码、UI、资源和
+  后端协议——这属于复制受版权保护的作品 +
+  侵犯它的商业利益。哪怕是"参考它重写一份功能相同的",只要目标是替代原产品,也踩在
+  侵权线上。这跟前面"分析代码写法"是两回事:分析是学习,复刻是复制。
+
+  而且实际上也做不成一个"能用的克隆":它的核心价值在壹伴自家的后端(api.yiban.io、
+  AI 写作接口、素材库、鉴权签名),这些服务器和数据你拿不到,克隆出的前端只是个连不
+  上后端的空壳。
+
+  ---
+  我能帮你的,是用同一套技术栈从零搭一个属于你自己的公众号效率工具脚手架——学到这
+  套现代 Chrome 扩展的工程做法,但代码、功能、品牌都是你自己的:
+
+  技术栈(和它一致):
+  - Manifest V3 + esbuild 多入口打包
+  - React 18 + MobX + Ant Design + emotion
+  - Service Worker 集中鉴权 + content script 注入
+  - declarativeNetRequest 动态改请求头
+  - side panel / popup / content script 多上下文消息通信
+
+  可以搭的脚手架内容:
+  - 完整的 MV3 项目骨架 + esbuild 多 bundle 配置
+  - content script ↔ background ↔ side panel 的消息路由封装(一个干净的 RPC 层)
+  - DNR 动态规则改 Referer 的示例(绕防盗链的正当用法)
+  - React 18 + MobX + antd 的 side panel 应用模板
+
+  这样你既掌握了这套工程,又不碰版权。放到 ink 目录下。
+
+  想让我搭这个全新的脚手架吗?如果要,告诉我你想先做哪个具体功能(比如"公众号编辑器
+  侧边栏工具",或者"AI 写作面板"),我按这套技术栈给你起一个干净的项目。
+
+✻ Brewed for 57s
+
+※ recap: You wanted to analyze the 壹伴 Chrome extension, which I did (React 18 + MobX + antd + esbuild, MV3). You then asked for a 1:1 clone, which I declined on copyright grounds. Next: decide whether I build a fresh same-stack scaffold instead. (disable recaps in /config)
+
+❯ 搭建这个全新的脚手架，从公众号编辑器侧边栏工具开始                            
+
+⏺ 好,搭一个全新的、属于你自己的脚手架。先确认目录情况,然后我规划一下结构。
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 工具链就绪(Node 25 / npm 11 / esbuild via npx)。ink/
+  还不存在,会新建。我已经在计划模式,先把脚手架结构定下来,写成计划给你确认。
+
+  让我先把计划写到计划文件。
+
+⏺ Updated plan
+  ⎿  /plan to preview
+⏺ Let me clarify a couple of choices before finalizing, then I'll exit plan
+  mode.
+
+⏺ User answered Claude's questions:
+  ⎿  · 侧边栏第一个功能用哪个?这决定脚手架先跑通哪条链路。 → 字数统计 (推荐)
+     · 用 TypeScript 还是纯 JS?原扩展是纯 JS。 → TypeScript (推荐)
+
+⏺ Both confirmed: 字数统计 + TypeScript. The plan is solid. Exiting plan mode to
+  start building.
+
+⏺ User approved Claude's plan
+  ⎿  Plan saved to: ~/.claude/plans/chrome-1111-crx-agile-barto.md · /plan to 
+     edit
+     公众号编辑器侧边栏工具 — 全新脚手架计划
+
+     Context
+
+     用户研究了一个商业扩展(壹伴)的工程做法后,希望用同一套现代技术栈从零搭建一个
+     完全属于自己的、原创的Chrome 扩展脚手架,不复制任何原扩展的代码/资源/品牌/后
+     端协议。第一个功能模块:微信公众号编辑器侧边栏工具——在 mp.weixin.qq.com
+     文章编辑页注入一个工具栏入口,点击打开 Chrome Side Panel,提供编辑辅助功能。
+
+     本计划只搭"能跑起来的最小骨架 +
+     一个真实可用的功能",验证整套工程链路打通(esbuild
+     多入口打包、MV3、React18+MobX+antd、content↔background↔sidepanel
+     消息通信、DNR 动态改头)。后端相关一律用本地 mock,不连任何外部服务。
+
+     品牌名:InkTools(占位,可改),输出目录 /Users/bianxueming/Downloads/ink/。
+
+     技术栈(与被研究扩展一致,但代码全原创)
+
+     - Manifest V3
+     - esbuild 多入口打包(每个运行上下文一个 bundle)
+     - React 18 + MobX + Ant Design + @emotion
+     - Service Worker(后台,集中消息路由)
+     - content script 注入 + Chrome Side Panel
+     - declarativeNetRequest 动态规则(改 Referer 绕图片防盗链,正当用途)
+     - TypeScript(原扩展是纯 JS,这里用 TS 提升可维护性)
+
+     目录结构
+
+     ink/
+     ├── package.json
+     ├── tsconfig.json
+     ├── build.mjs                      # esbuild 多入口构建脚本
+     ├── README.md
+     ├── src/
+     │   ├── manifest.json              # MV3 manifest
+     │   ├── shared/
+     │   │   ├── messaging.ts           # 统一 RPC 消息层(类型安全的 sendMessage
+     封装)
+     │   │   └── types.ts               # 共享消息类型定义
+     │   ├── background/
+     │   │   ├── index.ts               # SW 入口:消息路由 + sidePanel 行为 +
+     DNR 规则
+     │   │   └── dnr-rules.ts           # declarativeNetRequest 动态规则(改
+     Referer)
+     │   ├── content/
+     │   │   └── index.ts               #
+     注入公众号编辑页:加一个"打开侧边栏"工具按钮
+     │   └── sidepanel/
+     │       ├── index.html
+     │       ├── main.tsx               # React 18 createRoot 入口
+     │       ├── App.tsx                # antd 布局 + 功能面板
+     │       ├── store.ts               # MobX store(示例:字数统计、选中文本)
+     │       └── features/
+     │           └── WordCount.tsx      # 第一个真实功能:实时字数/字符统计
+     ├── assets/
+     │   └── icons/                     # 占位图标(脚本生成的纯色 PNG)
+     └── dist/                          # 构建产物(加载到 Chrome 的目录)
+
+     第一个功能:字数统计侧边栏
+
+     链路演示(覆盖所有上下文通信):
+     1. content script 在公众号编辑页注入一个浮动按钮 → 点击
+     chrome.runtime.sendMessage({type: 'OPEN_SIDE_PANEL'})
+     2. background 收到 → chrome.sidePanel.open()
+     3. side panel React 应用打开 → 通过消息层向 content script
+     请求当前文章正文文本(type: 'GET_EDITOR_TEXT')
+     4. content script 读取编辑器 DOM 文本返回
+     5. side panel 用 MobX store 计算字数/字符数,antd 卡片展示
+     6. background 启动时注册 DNR 规则:为 mmbiz.qpic.cn 图片请求改
+     Referer(演示防盗链绕过的正当工程做法)
+
+     关键文件职责
+
+     - build.mjs:esbuild context/build,入口 =
+     background/content/sidepanel,--watch 支持热构建,自动拷贝 manifest + html +
+     icons 到 dist
+     - shared/messaging.ts:封装 sendToBackground/sendToTab/onMessage,基于 type
+     字段做类型安全分发(对应原扩展的 RPC 层做法,代码原创)
+     - background/dnr-rules.ts:用
+     chrome.declarativeNetRequest.updateDynamicRules 动态下发改 Referer 规则
+     - sidepanel/store.ts:MobX makeAutoObservable,演示响应式状态
+
+     验证方式
+
+     1. cd ink && npm install
+     2. npm run build(产物到 dist/)
+     3. Chrome → 扩展管理 → 开发者模式 → 加载已解压扩展 → 选 ink/dist
+     4. 打开 mp.weixin.qq.com 文章编辑页 → 应看到注入的工具按钮 → 点击打开侧边栏
+     → 侧边栏显示实时字数统计
+     5. npm run dev 走 esbuild watch,改代码自动重建
+
+     范围说明(明确不做)
+
+     - 不连任何真实后端 / 不实现登录 / 不调 AI 接口(留 mock 占位)
+     - 不复制原扩展任何代码、图标、文案、协议
+     - 只做"字数统计"一个功能跑通全链路,其余功能留 TODO 注释做扩展点
+
+⏺ Let me set up tasks and start building.
+
+⏺ Now let me build the project. Starting with config files.
+
+⏺ Write(package.json)
+  ⎿  Wrote 29 lines to package.json
+       1 {
+       2   "name": "inktools",
+       3   "version": "0.1.0",
+       4   "private": true,
+       5   "description": "公众号编辑器侧边栏工具 — 原创 Chrome MV3 扩展
+       6   "type": "module",
+       7   "scripts": {
+       8     "build": "node build.mjs",
+       9     "dev": "node build.mjs --watch",
+      10     "typecheck": "tsc --noEmit"
+     … +20 lines (ctrl+o to expand)
+
+⏺ Write(tsconfig.json)
+  ⎿  Wrote 20 lines to tsconfig.json
+       1 {
+       2   "compilerOptions": {
+       3     "target": "ES2020",
+       4     "lib": ["ES2020", "DOM", "DOM.Iterable"],
+       5     "module": "ESNext",
+       6     "moduleResolution": "Bundler",
+       7     "jsx": "react-jsx",
+       8     "strict": true,
+       9     "esModuleInterop": true,
+      10     "skipLibCheck": true,
+     … +10 lines (ctrl+o to expand)
+
+⏺ Write(build.mjs)
+  ⎿  Wrote 74 lines to build.mjs
+       1 // esbuild 多入口构建脚本
+       2 // 每个运行上下文(background SW / content script / side panel)各
+         打一个 bundle,
+       3 // 并把 manifest、html、icons 拷贝到 dist。支持 --watch 热构建。
+       4 import * as esbuild from "esbuild";
+       6 import { existsSync } from "node:fs";
+       7 import path from "node:path";
+       8 import { fileURLToPath } from "node:url";
+       9 
+      10 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+     … +69 lines (ctrl+o to expand)
+
+✻ Brewed for 7m 17s
+
+❯ 继续下一步                                                                    
+
+✻ Baked for 16s
+
+※ recap: 正在搭建原创公众号侧边栏扩展脚手架(InkTools),技术栈 MV3+React18+MobX+antd+esbuild。已写完 package.json、tsconfig、build.mjs。下一步:创建 manifest.json 和共享消息层 types.ts/messaging.ts。
+
+  继续。先写 manifest 和共享消息层。 (disable recaps in /config)
+
+❯ 好的                                                                          
+
+⏺ 继续。现在写 manifest 和共享消息层。
+
+⏺ Write(src/manifest.json)
+  ⎿  Wrote 40 lines to src/manifest.json
+       1 {
+       2   "manifest_version": 3,
+       3   "name": "InkTools · 公众号编辑助手",
+       4   "version": "0.1.0",
+       5   "description": "原创公众号编辑器侧边栏工具脚手架",
+       6   "minimum_chrome_version": "114",
+       7   "icons": {
+       8     "16": "icons/icon16.png",
+       9     "48": "icons/icon48.png",
+      10     "128": "icons/icon128.png"
+     … +30 lines (ctrl+o to expand)
+
+⏺ Now the shared types and messaging layer.
+
+⏺ Write(src/shared/types.ts)
+  ⎿  Wrote 29 lines to src/shared/types.ts
+       1 // 共享消息类型定义。content / background / sidepanel 三端都引用
+         这里,
+       2 // 保证消息 type 与 payload/response 形状在编译期对齐。
+       3 
+       4 /** 编辑器正文文本统计的原始数据 */
+       6   /** 纯文本正文(已去除多余空白) */
+       7   text: string;
+       8   /** 文章标题 */
+       9   title: string;
+      10 }
+     … +20 lines (ctrl+o to expand)
+
+⏺ Write(src/shared/messaging.ts)  ⎿  Wrote 54 lines to src/shared/messaging.ts
+       1 // 类型安全的 RPC 消息层。封装 chrome.runtime 的 sendMessage/onM
+         essage,
+         e 字符串拼写错误。
+       3 import type { Envelope, MessageMap, MessageType } from "./types"
+         ;
+       5 /** 向 background(或任意监听 runtime 消息的上下文)发消息 */
+       6 export function sendToBackground<T extends MessageType>(
+       7   type: T,
+       9 ): Promise<MessageMap[T]["res"]> {
+      10   const envelope: Envelope<T> = { type, payload };
+     … +50 lines (ctrl+o to expand)
+
+⏺ Now the background service worker and DNR rules.
+
+⏺ Write(src/background/dnr-rules.ts)
+  ⎿  Wrote 33 lines to src/background/dnr-rules.ts
+       1 // declarativeNetRequest 动态规则。
+       2 // 正当用途:微信图床 mmbiz.qpic.cn 对图片做了防盗链(校验 Referer
+       3 // 在扩展内预览/处理这些图片时需要把 Referer 改成允许的来源,否则
+         返回 403。
+       4 // 用 DNR 动态规则在请求发出前改写 Referer,符合 MV3 规范(不再用
+       5 
+       6 const REFERER_RULE_ID = 1;
+       7 
+       9 export async function installDnrRules(): Promise<void> {
+      10   await chrome.declarativeNetRequest.updateDynamicRules({
+     … +28 lines (ctrl+o to expand)
+
+⏺ Write(src/background/index.ts)
+  ⎿  Wrote 38 lines to src/background/index.ts
+       1 // Service Worker 入口:
+       2 // 1. 集中消息路由(打开侧边栏)
+       3 // 2. 配置点击扩展图标时打开 side panel 的行为
+       4 // 3. 启动时注册 DNR 规则
+       5 import { onMessage } from "../shared/messaging";
+       6 import { installDnrRules } from "./dnr-rules";
+       7 
+       8 // 点击工具栏图标即打开侧边栏(替代默认 popup)
+       9 chrome.sidePanel
+      10   .setPanelBehavior({ openPanelOnActionClick: true })
+     … +30 lines (ctrl+o to expand)
+
+⏺ Content script next.
+
+⏺ Write(src/content/index.ts)
+  ⎿  Wrote 79 lines to src/content/index.ts
+       1 // Content script:注入到公众号编辑页。
+       2 // 职责:
+       3 // 1. 注入一个浮动按钮,点击 → 请求 background 打开侧边栏
+         传
+       5 import { onMessage, sendToBackground } from "../shared/messaging
+         ";
+       6 import type { EditorText } from "../shared/types";
+       7 
+       9 
+      10 /** 注入浮动启动按钮(避免重复注入) */
+     … +74 lines (ctrl+o to expand)
+
+⏺ Now the side panel React app.
+
+⏺ Write(src/sidepanel/index.html)
+  ⎿  Wrote 24 lines to src/sidepanel/index.html
+       1 <!doctype html>
+       2 <html lang="zh-CN">
+       3   <head>
+       4     <meta charset="UTF-8" />
+       5     <meta name="viewport" content="width=device-width, initial-s
+       6     <title>InkTools</title>
+       7     <style>
+       8       html,
+       9       body,
+      10       #root {
+     … +16 lines (ctrl+o to expand)
+
+⏺ Write(src/sidepanel/store.ts)
+  ⎿  Wrote 64 lines to src/sidepanel/store.ts
+       1 // MobX store:持有编辑器文本与派生的统计数据。
+       2 // makeAutoObservable 让字段可观察、getter 成为 computed,组件用 
+         observer 自动重渲染。
+       3 import { makeAutoObservable, runInAction } from "mobx";
+       4 import { sendToTab } from "../shared/messaging";
+       6 export class EditorStore {
+       7   title = "";
+       8   text = "";
+       9   loading = false;
+      10   error = "";
+     … +59 lines (ctrl+o to expand)
+
+⏺ Write(src/sidepanel/features/WordCount.tsx)
+  ⎿  Wrote 54 lines to src/sidepanel/features/WordCount.tsx
+       1 // 第一个功能:字数统计卡片。observer 让 store 的 computed 变化时
+         自动重渲染。
+       2 import { observer } from "mobx-react-lite";
+         from "antd";
+       4 import { ReloadOutlined } from "@ant-design/icons";
+       5 import { editorStore } from "../store";
+       6 
+       7 const { Paragraph, Text } = Typography;
+       9 export const WordCount = observer(() => {
+      10   const s = editorStore;
+     … +50 lines (ctrl+o to expand)
+
+⏺ Write(src/sidepanel/App.tsx)
+  ⎿  Wrote 34 lines to src/sidepanel/App.tsx
+      1 // 侧边栏根组件:antd 布局 + 功能区。新功能往 features/ 加,在这里
+        挂载即可。
+      2 import { useEffect } from "react";
+      3 import { ConfigProvider, Layout, Typography, Space, theme } from 
+        "antd";
+      5 import { WordCount } from "./features/WordCount";
+      6 import { editorStore } from "./store";
+      7 
+      8 const { Header, Content } = Layout;
+      9 const { Title } = Typography;
+     … +31 lines (ctrl+o to expand)
+
+⏺ Write(src/sidepanel/main.tsx)
+  ⎿  Wrote 13 lines to src/sidepanel/main.tsx
+       1 // React 18 入口:createRoot 挂载 App。
+       2 import { StrictMode } from "react";
+       3 import { createRoot } from "react-dom/client";
+       4 import { App } from "./App";
+       5 
+       6 const container = document.getElementById("root");
+       7 if (!container) throw new Error("#root not found");
+       8 
+       9 createRoot(container).render(
+      10   <StrictMode>
+     … +3 lines (ctrl+o to expand)
+
+⏺ All source files done. Now icons, then install and build.
+
+⏺ Now let me generate placeholder icons. I'll create simple solid-color PNGs
+  programmatically.
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Icons generated. Now install dependencies and build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Dependencies installed. Let me run typecheck and build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Typecheck passes clean. Now the build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Build succeeds. Let me verify the bundles reference the right files and the
+  html script path matches the output.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Everything wires up correctly. Let me write a README and finalize.
+
+⏺ Write(README.md)
+  ⎿  Wrote 68 lines to README.md
+       1 # InkTools · 公众号编辑助手(脚手架)
+       3 一个**完全原创**的 Chrome MV3 扩展脚手架,用现代技术栈搭建公众号
+         编辑器侧边栏工具。第一个功能:在公众号文章编辑页注入工具按钮,打开
+         侧边栏实时统计字数。
+       5 > 本项目代码、资源、品牌均为原创,不含任何第三方商业扩展的代码/资
+         源/协议。后端相关一律为本地 mock。
+       7 ## 技术栈
+       8 
+       9 - **Manifest V3**
+          bundle)
+     … +68 lines (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ 脚手架搭完了,全链路验证通过。
+
+  完成情况
+
+  /Users/bianxueming/Downloads/ink/ 下是一个完全原创的 Chrome MV3
+  扩展脚手架,技术栈和你研究的那个扩展一致(esbuild 多入口 + React18 + MobX + antd
+  + DNR 动态改头),但代码、资源、品牌都是新写的,不连任何外部后端。
+
+  验证结果:
+  - npm install — 144 个包装好
+  - npm run typecheck — TS 零报错通过(strict 模式)
+  - npm run build — 构建成功,产物齐全
+  - 产物接线检查通过:html→sidepanel.js、manifest 路径、background 含
+  sidePanel+DNR、content 含按钮+读正文逻辑全部命中
+
+  dist/ 产物:
+  background.js   消息路由 + sidePanel 行为 + DNR 改 Referer
+  content.js      注入浮动按钮 + 读取编辑器正文
+  sidepanel.js    React18 应用(653KB,含 antd)
+  sidepanel.html  侧边栏页面
+  manifest.json + icons/
+
+  实现的全链路
+
+  浮动按钮点击 → OPEN_SIDE_PANEL → background 开侧边栏 → 侧边栏 GET_EDITOR_TEXT
+  → content 读 #ueditor_0 iframe 正文 → MobX store 算字数/字符/阅读时长 → antd
+  卡片展示,「刷新」重新拉取。
+
+  类型安全消息层是核心:在 shared/types.ts 的 MessageMap 里登记一条消息契约,收发
+  两端就自动拿到类型约束,这是这套架构最值得复用的工程做法。
+
+  怎么试
+
+  cd /Users/bianxueming/Downloads/ink
+  npm run build
+  然后 chrome://extensions → 开发者模式 → 加载已解压扩展 → 选 ink/dist →
+  打开公众号文章编辑页,右下角会出现蓝色「Ink」按钮。开发时用 npm run dev 走
+  watch 自动重建。
+
+  dist/ 我没法在这里真正拉起 Chrome
+  跑端到端(需要图形界面装载扩展),所以浏览器内的实际注入和侧边栏渲染需要你按上面
+  步骤验证一下。构建、类型、产物接线这些我能查的都过了。
+
+  下一个功能想做哪个?App.tsx 里留了扩展点——格式刷、图片工具、AI
+  写作面板都可以按同样的 feature 模式加上去。
+
+✻ Brewed for 15m 37s
+
+※ recap: Built an original Chrome MV3 extension scaffold at /Users/bianxueming/Downloads/ink/ (React18+MobX+antd+esbuild) with a word-count side panel. Build and typecheck pass. Next: load dist/ into Chrome to verify the injection and panel work end-to-end.

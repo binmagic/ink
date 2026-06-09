@@ -1,0 +1,37 @@
+# 依赖
+node_modules/
+.npm/
+.pnpm-store/
+
+# 构建产物(加载到 Chrome 的目录,由 npm run build 生成)
+dist/
+
+# 打包发布
+*.zip
+*.crx
+*.pem
+
+# TypeScript 增量编译缓存
+*.tsbuildinfo
+
+# 日志
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 本地环境变量 / 密钥(后台集中鉴权时可能用到)
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# 编辑器 / IDE
+.vscode/
+.idea/
+*.swp
+
+# Claude Code 本地配置(共享规则保留在 .claude/rules)
+.claude/settings.local.json
